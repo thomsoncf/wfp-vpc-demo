@@ -1,14 +1,22 @@
 import {
-  isRouteErrorResponse,
-  Links,
-  Meta,
-  Outlet,
-  Scripts,
-  ScrollRestoration,
+	isRouteErrorResponse,
+	Links,
+	Meta,
+	Outlet,
+	Scripts,
+	ScrollRestoration,
+	useLoaderData,
 } from "react-router";
+import { Toasty, TooltipProvider } from '@cloudflare/kumo';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { Route } from "./+types/root";
+import { AppShell } from './app-shell';
 import "./app.css";
+import { useDashboardQuery } from './lib/use-admin-api';
+import { useOrganizationSelection } from './lib/use-organization-selection';
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -20,10 +28,74 @@ export const links: Route.LinksFunction = () => [
   {
     rel: "stylesheet",
     href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap",
-  },
+	},
 ];
 
-export function Layout({ children }: { children: React.ReactNode }) {
+export async function loader({ request, context }: Route.LoaderArgs) {
+	const url = new URL(request.url);
+	const organizationId = url.searchParams.get('org') ?? undefined;
+	const { getDashboardData } = await import('@server/lib/dashboard-data');
+
+	return getDashboardData(context.cloudflare.env, organizationId);
+}
+
+function AppProviders({ children }: { children: ReactNode }) {
+	const [queryClient] = useState(
+		() =>
+			new QueryClient({
+				defaultOptions: {
+					queries: {
+						staleTime: 5_000,
+						refetchOnWindowFocus: false,
+					},
+				},
+			}),
+	);
+
+	return (
+		<QueryClientProvider client={queryClient}>
+			<Toasty>
+				<TooltipProvider>{children}</TooltipProvider>
+			</Toasty>
+		</QueryClientProvider>
+	);
+}
+
+function AppContent() {
+	const initialDashboard = useLoaderData<typeof loader>();
+	const { selectedOrganizationId, setSelectedOrganizationId, withOrganization } = useOrganizationSelection();
+	const dashboardQuery = useDashboardQuery(selectedOrganizationId, initialDashboard);
+	const effectiveOrganizationId = selectedOrganizationId ?? dashboardQuery.data?.selectedOrganizationId;
+
+	useEffect(() => {
+		if (!selectedOrganizationId && dashboardQuery.data?.selectedOrganizationId) {
+			setSelectedOrganizationId(dashboardQuery.data.selectedOrganizationId);
+		}
+	}, [dashboardQuery.data?.selectedOrganizationId, selectedOrganizationId, setSelectedOrganizationId]);
+
+	return (
+		<AppShell
+			dashboard={dashboardQuery.data}
+			selectedOrganizationId={effectiveOrganizationId}
+			setSelectedOrganizationId={setSelectedOrganizationId}
+			withOrganization={(pathname) => withOrganization(pathname, effectiveOrganizationId)}
+			isLoading={dashboardQuery.isLoading}
+			isFetching={dashboardQuery.isFetching}
+		>
+			<Outlet
+				context={{
+					dashboard: dashboardQuery.data,
+					selectedOrganizationId: effectiveOrganizationId,
+					withOrganization: (pathname: string) => withOrganization(pathname, effectiveOrganizationId),
+					isLoading: dashboardQuery.isLoading,
+					isFetching: dashboardQuery.isFetching,
+				}}
+			/>
+		</AppShell>
+	);
+}
+
+export function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
@@ -42,7 +114,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  return <Outlet />;
+	return (
+		<AppProviders>
+			<AppContent />
+		</AppProviders>
+	);
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

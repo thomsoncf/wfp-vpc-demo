@@ -1,0 +1,19 @@
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "cf-vibe-dispatcher",
+	"main": "./src/index.js",
+	"compatibility_date": "2026-04-23",
+	"workers_dev": true,
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"head_sampling_rate": 1
+		}
+	},
+	"dispatch_namespaces": [
+		{
+			"binding": "DISPATCHER",
+			"namespace": "cf-vibe-prod"
+		}
+	]
+}

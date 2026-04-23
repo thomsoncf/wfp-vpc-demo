@@ -1,15 +1,24 @@
-@import "tailwindcss" source(".");
-
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-}
+@source "../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
+@import '@cloudflare/kumo/styles';
+@import 'tailwindcss';
 
 html,
-body {
-  @apply bg-white dark:bg-gray-950;
+body,
+#root {
+	min-height: 100%;
+}
 
-  @media (prefers-color-scheme: dark) {
-    color-scheme: dark;
-  }
+body {
+	background: var(--color-kumo-base);
+	color: var(--color-kumo-default);
+	font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+a {
+	color: inherit;
+}
+
+code,
+pre {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }

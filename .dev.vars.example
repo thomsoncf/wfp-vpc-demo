@@ -1,0 +1,5 @@
+# Optional for local dev. Access is disabled locally by default.
+ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com
+ACCESS_AUD=replace-with-your-access-audience
+CLOUDFLARE_ACCOUNT_ID=replace-with-your-account-id
+CLOUDFLARE_API_TOKEN=replace-with-your-api-token

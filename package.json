@@ -4,18 +4,31 @@
 	"type": "module",
 	"scripts": {
 		"build": "react-router build",
+		"build:dispatcher": "wrangler deploy --dry-run --config dispatcher/wrangler.jsonc",
 		"cf-typegen": "wrangler types",
+		"db:migrate:local": "wrangler d1 migrations apply cf-vibe-admin --local",
+		"db:migrate:remote": "wrangler d1 migrations apply cf-vibe-admin --remote",
 		"deploy": "bun run build && wrangler deploy",
+		"deploy:dispatcher": "wrangler deploy --config dispatcher/wrangler.jsonc",
 		"dev": "react-router dev",
 		"postinstall": "npm run cf-typegen",
 		"preview": "bun run build && vite preview",
 		"typecheck": "npm run cf-typegen && react-router typegen && tsc -b"
 	},
 	"dependencies": {
+		"@cloudflare/kumo": "^1.19.0",
+		"@hono/zod-validator": "^0.7.4",
+		"@phosphor-icons/react": "^2.1.10",
+		"@tanstack/react-query": "^5.100.1",
+		"cloudflare": "^5.2.0",
+		"clsx": "^2.1.1",
+		"hono": "^4.12.14",
 		"isbot": "^5.1.31",
 		"react": "^19.1.1",
 		"react-dom": "^19.1.1",
-		"react-router": "^7.10.0"
+		"react-markdown": "^10.1.0",
+		"react-router": "^7.10.0",
+		"zod": "^4.1.12"
 	},
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "^1.13.5",
