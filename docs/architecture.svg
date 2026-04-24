@@ -1,0 +1,245 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 980" width="1400" height="980" role="img" aria-labelledby="title desc">
+  <title id="title">wfp-vpc-demo architecture</title>
+  <desc id="desc">A single diagram showing a public client calling the wfp-vpc-demo-dispatcher Worker, which routes into two isolated tenant Workers in a shared dispatch namespace. Each tenant Worker has a single VPC Service binding to a Cloudflare Tunnel that terminates at a different VM running a FastAPI backend. The wfp-vpc-demo-admin Worker, backed by D1, orchestrates the whole graph.</desc>
+
+  <defs>
+    <!-- Dot pattern signature motif from the CF Workers design system -->
+    <pattern id="dot-pattern" x="0" y="0" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.75" fill="#EBD5C1" />
+    </pattern>
+
+    <!-- Subtle card shadow -->
+    <filter id="card-shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#521000" flood-opacity="0.04" />
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#521000" flood-opacity="0.025" />
+    </filter>
+
+    <!-- Arrowhead for data-plane (solid) arrows -->
+    <marker id="arrow-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#FF4801" />
+    </marker>
+    <!-- Arrowhead for control-plane (dashed) arrows -->
+    <marker id="arrow-ctrl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#521000" fill-opacity="0.5" />
+    </marker>
+  </defs>
+
+  <!-- Page background (warm cream) -->
+  <rect width="1400" height="980" fill="#FFFBF5" />
+  <!-- Subtle dot texture across the canvas, as per design system -->
+  <rect width="1400" height="980" fill="url(#dot-pattern)" opacity="0.7" />
+
+  <!-- ========== LEGEND (top) ========== -->
+  <g transform="translate(32, 28)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+    <text x="0" y="0" font-size="24" font-weight="500" fill="#521000" letter-spacing="-0.4">WFP-VPC Demo  ·  per-tenant isolation on Workers for Platforms + Workers VPC</text>
+    <text x="0" y="24" font-size="13" fill="#521000" fill-opacity="0.7">Solid arrows are request paths (data plane). Dashed arrows are admin orchestration (control plane). Tenant VMs run on Google Cloud Compute Engine.</text>
+  </g>
+
+  <!-- Legend swatches, top right -->
+  <g transform="translate(1040, 30)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#521000" fill-opacity="0.7">
+    <line x1="0" y1="8" x2="32" y2="8" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+    <text x="40" y="12">Request path</text>
+    <line x1="138" y1="8" x2="170" y2="8" stroke="#521000" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow-ctrl)"/>
+    <text x="178" y="12">Admin orchestration</text>
+    <rect x="300" y="1" width="14" height="14" rx="3" fill="#FFFDFB" stroke="#EBD5C1"/>
+    <text x="320" y="12">Worker / service</text>
+  </g>
+
+  <!-- ========== CLIENT / AGENT (simplified, smaller pill) ========== -->
+  <g transform="translate(140, 130)">
+    <rect width="200" height="52" rx="26" fill="#FFFDFB" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+    <circle cx="26" cy="26" r="10" fill="#FFE8DC" stroke="#F5D3BE"/>
+    <path d="M21 28 a5 5 0 1 1 10 0 M22 23 a4 4 0 1 1 8 0 a4 4 0 1 1 -8 0" stroke="#FF4801" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+    <text x="50" y="31" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="500" fill="#521000">User or AI agent</text>
+  </g>
+
+  <!-- ========== DISPATCHER ========== -->
+  <g transform="translate(480, 110)">
+    <rect width="340" height="84" rx="14" fill="#FFFDFB" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+    <rect x="-4" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="336" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="-4" y="80" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="336" y="80" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+
+    <!-- Left accent stripe in Cloudflare orange — the dispatcher is tenant-agnostic.
+         Blue belongs to ACME in this demo, so using it here would imply (wrongly)
+         that this card is ACME's. -->
+    <rect x="0" y="14" width="4" height="56" rx="2" fill="#FF4801"/>
+
+    <text x="20" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">CLOUDFLARE EDGE · WORKER</text>
+    <text x="20" y="54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" font-weight="500" fill="#521000">wfp-vpc-demo-dispatcher</text>
+    <text x="20" y="72" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" fill="#521000" fill-opacity="0.7">splits /&lt;tenant&gt;/...  ·  dispatch_namespaces</text>
+  </g>
+
+  <!-- Client → Dispatcher arrow -->
+  <line x1="344" y1="156" x2="476" y2="156" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+  <text x="360" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#521000" fill-opacity="0.6">HTTPS</text>
+
+  <!-- ========== DISPATCH NAMESPACE CONTAINER ========== -->
+  <g transform="translate(80, 240)">
+    <rect width="1060" height="280" rx="18" fill="#FFFDFB" stroke="#EBD5C1" stroke-dasharray="6 4" stroke-width="1.5"/>
+    <text x="24" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">DISPATCH NAMESPACE · wfp-vpc-demo</text>
+    <text x="24" y="50" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" fill="#521000" fill-opacity="0.7">One Worker per tenant. Bindings are wired from that tenant's records at deploy time.</text>
+
+    <!-- ACME tenant Worker -->
+    <g transform="translate(40, 76)">
+      <rect width="460" height="150" rx="14" fill="#FFFBF5" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+      <rect x="0" y="16" width="4" height="110" rx="2" fill="#0A95FF"/>
+
+      <text x="20" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">TENANT WORKER · ACME</text>
+      <text x="20" y="56" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="500" fill="#521000">acme-default</text>
+
+      <!-- Bindings list -->
+      <text x="20" y="82" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.6" fill="#521000" fill-opacity="0.5">BINDINGS</text>
+      <g font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="12" fill="#521000" fill-opacity="0.8">
+        <rect x="20" y="90" width="420" height="22" rx="5" fill="#FFE8DC" stroke="#F5D3BE"/>
+        <text x="30" y="106">vpc_service  PRODUCTS_API</text>
+
+        <rect x="20" y="118" width="420" height="22" rx="5" fill="#FFFBF5" stroke="#EBD5C1"/>
+        <text x="30" y="134">plain_text   WFP_DEMO_ORG_SLUG = "acme"</text>
+      </g>
+    </g>
+
+    <!-- Worldwide tenant Worker -->
+    <g transform="translate(560, 76)">
+      <rect width="460" height="150" rx="14" fill="#FFFBF5" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+      <rect x="0" y="16" width="4" height="110" rx="2" fill="#EE0DDB"/>
+
+      <text x="20" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">TENANT WORKER · WORLDWIDE</text>
+      <text x="20" y="56" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="500" fill="#521000">worldwide-default</text>
+
+      <text x="20" y="82" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.6" fill="#521000" fill-opacity="0.5">BINDINGS</text>
+      <g font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="12" fill="#521000" fill-opacity="0.8">
+        <rect x="20" y="90" width="420" height="22" rx="5" fill="#FFE8DC" stroke="#F5D3BE"/>
+        <text x="30" y="106">vpc_service  METRICS_API</text>
+
+        <rect x="20" y="118" width="420" height="22" rx="5" fill="#FFFBF5" stroke="#EBD5C1"/>
+        <text x="30" y="134">plain_text   WFP_DEMO_ORG_SLUG = "worldwide"</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Dispatcher → acme-default arrow -->
+  <path d="M 560 194 C 560 244, 380 260, 350 314" fill="none" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+  <text x="392" y="230" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#521000" fill-opacity="0.7">/acme/*</text>
+
+  <!-- Dispatcher → worldwide-default arrow -->
+  <path d="M 740 194 C 740 244, 880 260, 870 314" fill="none" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+  <text x="802" y="230" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#521000" fill-opacity="0.7">/worldwide/*</text>
+
+  <!-- ========== TUNNELS + VMs LAYER ========== -->
+  <!-- ACME Tunnel card (centered x=350) -->
+  <g transform="translate(150, 580)">
+    <rect width="400" height="60" rx="10" fill="#FFFDFB" stroke="#EBD5C1" stroke-dasharray="6 4" stroke-width="1.3"/>
+    <text x="20" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">WORKERS VPC · CLOUDFLARE TUNNEL</text>
+    <text x="20" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" fill="#521000">acme-primary</text>
+    <text x="260" y="46" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.5">cfd_tunnel</text>
+  </g>
+
+  <!-- Worldwide Tunnel card (centered x=870) -->
+  <g transform="translate(670, 580)">
+    <rect width="400" height="60" rx="10" fill="#FFFDFB" stroke="#EBD5C1" stroke-dasharray="6 4" stroke-width="1.3"/>
+    <text x="20" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">WORKERS VPC · CLOUDFLARE TUNNEL</text>
+    <text x="20" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="15" fill="#521000">worldwide-primary</text>
+    <text x="260" y="46" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.5">cfd_tunnel</text>
+  </g>
+
+  <!-- Tenant worker → Tunnel arrows -->
+  <line x1="350" y1="500" x2="350" y2="578" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+  <text x="358" y="544" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#521000" fill-opacity="0.7">vpc_service</text>
+
+  <line x1="870" y1="500" x2="870" y2="578" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+  <text x="878" y="544" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#521000" fill-opacity="0.7">vpc_service</text>
+
+  <!-- VM1 (ACME) — centered x=350 -->
+  <g transform="translate(150, 680)">
+    <rect width="400" height="204" rx="14" fill="#FFFDFB" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+    <rect x="-4" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="396" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="-4" y="200" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="396" y="200" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+
+    <!-- ACME tenant accent (same blue as the acme-default Worker) -->
+    <rect x="0" y="16" width="4" height="172" rx="2" fill="#0A95FF"/>
+
+    <text x="20" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">TENANT VM · GCP COMPUTE ENGINE</text>
+    <text x="20" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="500" fill="#521000">ACME Corp</text>
+    <text x="20" y="72" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="12" fill="#521000" fill-opacity="0.7">ssh.demoflair.com  ·  Google Cloud</text>
+
+    <!-- cloudflared -->
+    <rect x="20" y="88" width="360" height="44" rx="8" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <text x="32" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" fill="#521000">cloudflared connector</text>
+    <text x="330" y="108" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.5">systemd</text>
+    <text x="32" y="124" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.55">cloudflared.service  ·  outbound-only to Cloudflare</text>
+
+    <!-- FastAPI -->
+    <rect x="20" y="142" width="360" height="50" rx="8" fill="#FFE8DC" stroke="#F5D3BE"/>
+    <text x="32" y="162" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="500" fill="#521000">products-api (FastAPI)</text>
+    <text x="32" y="178" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.7">cf-vibe-products-api.service  ·  127.0.0.1:8080</text>
+  </g>
+
+  <!-- VM2 (Worldwide) — centered x=870 -->
+  <g transform="translate(670, 680)">
+    <rect width="400" height="204" rx="14" fill="#FFFDFB" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+    <rect x="-4" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="396" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="-4" y="200" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="396" y="200" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+
+    <!-- Worldwide tenant accent (same magenta as the worldwide-default Worker) -->
+    <rect x="0" y="16" width="4" height="172" rx="2" fill="#EE0DDB"/>
+
+    <text x="20" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">TENANT VM · GCP COMPUTE ENGINE</text>
+    <text x="20" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="17" font-weight="500" fill="#521000">Worldwide Corp</text>
+    <text x="20" y="72" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="12" fill="#521000" fill-opacity="0.7">ssh2.demoflair.com  ·  Google Cloud</text>
+
+    <rect x="20" y="88" width="360" height="44" rx="8" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <text x="32" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" fill="#521000">cloudflared connector</text>
+    <text x="330" y="108" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.5">systemd</text>
+    <text x="32" y="124" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.55">cloudflared.service  ·  outbound-only to Cloudflare</text>
+
+    <rect x="20" y="142" width="360" height="50" rx="8" fill="#FFE8DC" stroke="#F5D3BE"/>
+    <text x="32" y="162" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="500" fill="#521000">metrics-api (FastAPI)</text>
+    <text x="32" y="178" font-family="'SF Mono', 'Fira Code', Consolas, monospace" font-size="11" fill="#521000" fill-opacity="0.7">cf-vibe-metrics-api.service  ·  127.0.0.1:8080</text>
+  </g>
+
+  <!-- Tunnel → VM arrows -->
+  <line x1="350" y1="640" x2="350" y2="678" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+  <line x1="870" y1="640" x2="870" y2="678" stroke="#FF4801" stroke-width="2" marker-end="url(#arrow-solid)"/>
+
+  <!-- ========== ADMIN (right) + D1 ========== -->
+  <g transform="translate(1180, 110)">
+    <rect width="200" height="220" rx="14" fill="#FFFDFB" stroke="#EBD5C1" filter="url(#card-shadow)"/>
+    <rect x="-4" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="196" y="-4" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="-4" y="216" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <rect x="196" y="216" width="8" height="8" rx="1.5" fill="#FFFBF5" stroke="#EBD5C1"/>
+
+    <rect x="0" y="14" width="4" height="50" rx="2" fill="#FF4801"/>
+
+    <text x="20" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.8" fill="#521000" fill-opacity="0.5">CONTROL PLANE · WORKER</text>
+    <text x="20" y="54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="16" font-weight="500" fill="#521000">wfp-vpc-demo-admin</text>
+    <text x="20" y="74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#521000" fill-opacity="0.7">React UI + Hono API</text>
+
+    <text x="20" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.6" fill="#521000" fill-opacity="0.5">BEHIND</text>
+    <rect x="20" y="116" width="160" height="26" rx="5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <text x="30" y="134" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#521000">Cloudflare Access</text>
+
+    <text x="20" y="166" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" letter-spacing="0.6" fill="#521000" fill-opacity="0.5">STATE</text>
+    <rect x="20" y="174" width="160" height="26" rx="5" fill="#FFFBF5" stroke="#EBD5C1"/>
+    <text x="30" y="192" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#521000">D1 · wfp-vpc-demo-admin</text>
+  </g>
+
+  <!-- Admin orchestration dashed lines: into namespace (deploy Workers) and into tunnels (provision) -->
+  <path d="M 1180 200 C 1150 200, 1145 340, 1104 392" fill="none" stroke="#521000" stroke-opacity="0.4" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#arrow-ctrl)"/>
+  <path d="M 1180 260 C 1160 260, 1150 580, 1072 604" fill="none" stroke="#521000" stroke-opacity="0.4" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#arrow-ctrl)"/>
+  <text x="1112" y="336" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10" font-style="italic" fill="#521000" fill-opacity="0.55">deploy</text>
+  <text x="1112" y="472" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10" font-style="italic" fill="#521000" fill-opacity="0.55">provision</text>
+
+  <!-- ========== ISOLATION CALLOUT (bottom) ========== -->
+  <g transform="translate(80, 900)">
+    <rect width="1320" height="64" rx="12" fill="#FFE8DC" stroke="#F5D3BE"/>
+    <text x="24" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="500" letter-spacing="0.3" fill="#521000">Isolation boundary enforced by bindings, not by application logic</text>
+    <text x="24" y="46" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#521000" fill-opacity="0.7">A call to /acme/metrics stops inside acme-default: that Worker has no METRICS_API binding, so there is no path through the platform for the request to take. Symmetric for /worldwide/products. Verified live from the admin UI.</text>
+  </g>
+</svg>

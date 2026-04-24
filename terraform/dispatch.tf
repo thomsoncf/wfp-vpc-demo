@@ -5,4 +5,4 @@
 # 2. create it once with Wrangler/API and import it.
 #
 # The application code expects the namespace name below:
-# local.dispatch_namespace = "cf-vibe-prod"
+# local.dispatch_namespace = "wfp-vpc-demo"

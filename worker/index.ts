@@ -21,7 +21,7 @@ const requestHandler = createRequestHandler(() => import('virtual:react-router/s
 const application = new Hono<AdminEnvironment>();
 
 application.onError((error, c) => {
-	console.error(`[cf-vibe-admin] ${c.req.method} ${c.req.path}`, error);
+	console.error(`[wfp-vpc-demo-admin] ${c.req.method} ${c.req.path}`, error);
 	if (error instanceof HTTPException) {
 		return error.getResponse();
 	}
@@ -39,7 +39,7 @@ if (import.meta.env.DEV) {
 }
 
 application.get('/api/health', (c) => {
-	return c.json({ status: 'ok', actor: c.var.actor, app: 'cf-vibe-admin' });
+	return c.json({ status: 'ok', actor: c.var.actor, app: 'wfp-vpc-demo-admin' });
 });
 
 application.route('/api/admin', adminRoutes);

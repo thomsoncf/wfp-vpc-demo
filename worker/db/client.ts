@@ -209,6 +209,10 @@ export async function getTunnel(database: D1Database, tunnelId: string): Promise
 	return row ? mapTunnel(row) : undefined;
 }
 
+export async function deleteTunnelRecord(database: D1Database, tunnelId: string): Promise<void> {
+	await database.prepare('DELETE FROM tunnel WHERE id = ?').bind(tunnelId).run();
+}
+
 export async function createTunnelRecord(
 		database: D1Database,
 		organizationId: string,
@@ -233,6 +237,27 @@ export async function createTunnelRecord(
 		.run();
 
 	return record;
+}
+
+export async function getVpcService(
+	database: D1Database,
+	organizationId: string,
+	serviceId: string,
+): Promise<VpcServiceRecord | undefined> {
+	const row = await getOne<VpcServiceRow>(
+		database,
+		`SELECT id, organization_id, tunnel_id, name, binding_name, description, cf_vpc_service_id, hostname, ipv4, ipv6, http_port, https_port, routes_json, created_at
+		 FROM vpc_service
+		 WHERE organization_id = ? AND id = ?
+		 LIMIT 1`,
+		organizationId,
+		serviceId,
+	);
+	return row ? mapService(row) : undefined;
+}
+
+export async function deleteVpcServiceRecord(database: D1Database, serviceId: string): Promise<void> {
+	await database.prepare('DELETE FROM vpc_service WHERE id = ?').bind(serviceId).run();
 }
 
 export async function listOrganizationServices(database: D1Database, organizationId: string): Promise<VpcServiceRecord[]> {
@@ -295,6 +320,34 @@ export async function createVpcServiceRecord(
 		.run();
 
 	return record;
+}
+
+export async function getUserWorker(
+	database: D1Database,
+	organizationId: string,
+	scriptName: string,
+): Promise<UserWorkerRecord | undefined> {
+	const row = await getOne<UserWorkerRow>(
+		database,
+		`SELECT id, organization_id, script_name, dispatch_namespace, last_deployment_id, last_deployment_status, deployed_at
+		 FROM user_worker
+		 WHERE organization_id = ? AND script_name = ?
+		 LIMIT 1`,
+		organizationId,
+		scriptName,
+	);
+	return row ? mapUserWorker(row) : undefined;
+}
+
+export async function deleteUserWorkerRecord(
+	database: D1Database,
+	organizationId: string,
+	scriptName: string,
+): Promise<void> {
+	await database
+		.prepare('DELETE FROM user_worker WHERE organization_id = ? AND script_name = ?')
+		.bind(organizationId, scriptName)
+		.run();
 }
 
 export async function listOrganizationUserWorkers(database: D1Database, organizationId: string): Promise<UserWorkerRecord[]> {

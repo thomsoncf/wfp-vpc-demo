@@ -14,5 +14,5 @@ provider "cloudflare" {}
 locals {
 	admin_hostname      = "cf-vibe-admin.${var.zone_name}"
 	dispatcher_hostname = "cf-vibe-dispatch.${var.zone_name}"
-	dispatch_namespace  = "cf-vibe-prod"
+	dispatch_namespace  = "wfp-vpc-demo"
 }

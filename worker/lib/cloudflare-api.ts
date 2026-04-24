@@ -137,7 +137,26 @@ async function cloudflareRequest<T>(env: AppBindings, path: string, init: Reques
 		);
 	}
 
-	const payload = (await response.json()) as CloudflareEnvelope<T>;
+	// DELETE responses — and occasionally a PUT with the empty-body success
+	// shape — can come back as 204 No Content. Return undefined cast to T;
+	// callers that don't care about the result (like deleteWorkerScript) pass
+	// unknown.
+	if (response.status === 204) {
+		return undefined as T;
+	}
+
+	const text = await response.text();
+	if (!text) {
+		return undefined as T;
+	}
+
+	let payload: CloudflareEnvelope<T>;
+	try {
+		payload = JSON.parse(text) as CloudflareEnvelope<T>;
+	} catch {
+		throw httpError(502, `Cloudflare returned a non-JSON response: ${text.slice(0, 200)}`);
+	}
+
 	if (!payload.success) {
 		throw httpError(502, payload.errors.map((error) => error.message).join('; ') || 'Cloudflare API request failed');
 	}
@@ -154,6 +173,23 @@ function buildTunnelInstallCommand(token: string): string {
 		'sudo systemctl enable cloudflared',
 		'sudo systemctl restart cloudflared',
 	].join('\n');
+}
+
+interface ListTunnelEntry {
+	id?: string;
+	name?: string;
+	deleted_at?: string | null;
+}
+
+export async function findExistingTunnelByName(env: AppBindings, name: string): Promise<string | undefined> {
+	const search = encodeURIComponent(name);
+	const tunnels = await cloudflareRequest<ListTunnelEntry[]>(
+		env,
+		`${getApiBasePath(env)}/cfd_tunnel?name=${search}&is_deleted=false&per_page=5`,
+		{ method: 'GET' },
+	);
+	const match = tunnels.find((tunnel) => tunnel.name === name && !tunnel.deleted_at);
+	return match?.id;
 }
 
 export async function createTunnel(env: AppBindings, name: string): Promise<{ tunnelId: string; token: string; installCommand: string }> {
@@ -191,6 +227,19 @@ export async function getTunnelToken(env: AppBindings, tunnelId: string): Promis
 	});
 }
 
+/**
+ * Delete a cfd_tunnel on Cloudflare with `cascade=true`, which is the same
+ * call the Cloudflare One dashboard makes on its Tunnels page. Cascade tells
+ * Cloudflare to clean up dependents (active connectors, ingress, etc.) in
+ * one call, so the DELETE succeeds even while cloudflared is still running
+ * on the origin.
+ */
+export async function deleteTunnel(env: AppBindings, tunnelId: string): Promise<void> {
+	await cloudflareRequest<unknown>(env, `${getApiBasePath(env)}/cfd_tunnel/${tunnelId}?cascade=true`, {
+		method: 'DELETE',
+	});
+}
+
 function buildVpcServiceRequest(input: CreateVpcServiceInput): Record<string, unknown> {
 	if (!input.hostname && !input.ipv4 && !input.ipv6) {
 		throw httpError(422, 'A VPC service needs either a hostname or an IP address');
@@ -225,6 +274,33 @@ export async function createVpcService(env: AppBindings, input: CreateVpcService
 	});
 }
 
+/**
+ * Find an existing VPC service by exact name match, or return undefined. Used
+ * by the auto-seed path to reconcile D1 with Cloudflare when a previous run
+ * created the service but crashed before recording the D1 row.
+ */
+export async function findExistingVpcServiceByName(env: AppBindings, name: string): Promise<VpcServiceResponse | undefined> {
+	const services = await cloudflareRequest<VpcServiceResponse[]>(
+		env,
+		`${getApiBasePath(env)}/connectivity/directory/services?per_page=200`,
+		{ method: 'GET' },
+	);
+	return services.find((service) => service.name === name);
+}
+
+/**
+ * Delete a Workers VPC Service by its Cloudflare `service_id`. Any tenant
+ * Worker still holding a binding for this service will start getting runtime
+ * errors from `binding.fetch()` — the expectation is the operator then either
+ * redeploys the Worker without that binding or lets the auto-seed path
+ * recreate the service on the next dashboard load.
+ */
+export async function deleteVpcService(env: AppBindings, serviceId: string): Promise<void> {
+	await cloudflareRequest<unknown>(env, `${getApiBasePath(env)}/connectivity/directory/services/${serviceId}`, {
+		method: 'DELETE',
+	});
+}
+
 function toMultipartFormData(scriptContent: string, metadata: Record<string, unknown>): FormData {
 	const formData = new FormData();
 	formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
@@ -235,10 +311,23 @@ function toMultipartFormData(scriptContent: string, metadata: Record<string, unk
 export async function deployUserWorker(env: AppBindings, input: DeployUserWorkerInput): Promise<DeployWorkerResult> {
 	return cloudflareRequest<DeployWorkerResult>(
 		env,
-		`${getApiBasePath(env)}/workers/dispatch/namespaces/${input.namespace}/scripts/${input.scriptName}`,
+		`/accounts/${requireSecret(env.CLOUDFLARE_ACCOUNT_ID, 'CLOUDFLARE_ACCOUNT_ID')}/workers/dispatch/namespaces/${input.namespace}/scripts/${input.scriptName}`,
 		{
 			method: 'PUT',
 			body: toMultipartFormData(input.scriptContent, input.metadata),
 		},
+	);
+}
+
+/**
+ * Delete a user Worker from a dispatch namespace. Cloudflare responds 204 on
+ * success (no JSON envelope) — swallow the empty-body edge case in
+ * cloudflareRequest by discarding the result type.
+ */
+export async function deleteWorkerScript(env: AppBindings, namespace: string, scriptName: string): Promise<void> {
+	await cloudflareRequest<unknown>(
+		env,
+		`/accounts/${requireSecret(env.CLOUDFLARE_ACCOUNT_ID, 'CLOUDFLARE_ACCOUNT_ID')}/workers/dispatch/namespaces/${namespace}/scripts/${scriptName}`,
+		{ method: 'DELETE' },
 	);
 }

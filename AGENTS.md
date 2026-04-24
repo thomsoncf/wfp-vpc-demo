@@ -1,4 +1,4 @@
-# CF Vibe Agents Guide
+# WFP-VPC Demo Agents Guide
 
 ## Purpose
 

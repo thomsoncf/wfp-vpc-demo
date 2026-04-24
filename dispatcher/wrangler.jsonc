@@ -1,6 +1,6 @@
 {
 	"$schema": "../node_modules/wrangler/config-schema.json",
-	"name": "cf-vibe-dispatcher",
+	"name": "wfp-vpc-demo-dispatcher",
 	"main": "./src/index.js",
 	"compatibility_date": "2026-04-23",
 	"workers_dev": true,
@@ -13,7 +13,7 @@
 	"dispatch_namespaces": [
 		{
 			"binding": "DISPATCHER",
-			"namespace": "cf-vibe-prod"
+			"namespace": "wfp-vpc-demo"
 		}
 	]
 }

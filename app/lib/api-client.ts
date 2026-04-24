@@ -59,17 +59,57 @@ function getErrorMessage(payload: unknown): string | undefined {
 	return undefined;
 }
 
-export async function readJson<T>(response: Response): Promise<T> {
+export class HttpError extends Error {
+	readonly status: number;
+	readonly statusText: string;
+	readonly url: string;
+	readonly bodySnippet: string;
+	readonly method: string;
+
+	constructor(
+		response: Response,
+		body: string,
+		parsedMessage: string | undefined,
+		method: string,
+	) {
+		const snippet = body.length > 400 ? body.slice(0, 400) + '\u2026' : body;
+		const message = parsedMessage
+			? `${String(response.status)} ${response.statusText || ''} on ${method} ${response.url} \u2014 ${parsedMessage}`
+			: `${String(response.status)} ${response.statusText || ''} on ${method} ${response.url}${snippet ? ` \u2014 ${snippet}` : ''}`;
+		super(message.trim());
+		this.name = 'HttpError';
+		this.status = response.status;
+		this.statusText = response.statusText;
+		this.url = response.url;
+		this.bodySnippet = snippet;
+		this.method = method;
+	}
+}
+
+export async function readJson<T>(response: Response, method: string): Promise<T> {
 	if (!response.ok) {
-		const payload = await response.clone().json().catch(() => undefined);
-		const fallbackText = await response.text().catch(() => '');
-		throw new Error((getErrorMessage(payload) ?? fallbackText) || 'Request failed');
+		const text = await response.clone().text().catch(() => '');
+		let parsed: unknown;
+		try {
+			parsed = text ? JSON.parse(text) : undefined;
+		} catch {
+			parsed = undefined;
+		}
+		const parsedMessage = parsed ? getErrorMessage(parsed) : undefined;
+		throw new HttpError(response, text, parsedMessage, method);
 	}
 
 	return (await response.json()) as T;
 }
 
 export async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-	const response = await fetch(path, init);
-	return readJson<T>(response);
+	const method = (init?.method ?? 'GET').toUpperCase();
+	let response: Response;
+	try {
+		response = await fetch(path, init);
+	} catch (error) {
+		const cause = error instanceof Error ? error.message : String(error);
+		throw new Error(`Network error on ${method} ${path}: ${cause}`);
+	}
+	return readJson<T>(response, method);
 }

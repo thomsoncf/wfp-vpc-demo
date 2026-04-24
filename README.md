@@ -1,145 +1,163 @@
-# CF Vibe
+# WFP-VPC Demo
 
-CF Vibe is a functional reference demo for a multi-tenant vibe-coding platform built on top of **Workers for Platforms** and **Workers VPC**.
+**Multi-tenant private APIs for AI agents, with per-tenant isolation enforced
+by Workers for Platforms + Workers VPC.**
 
-It shows:
+A functional reference demo that shows how Cloudflare's developer platform can
+give each tenant's agent access to that tenant's private backends — and only
+that tenant's backends — without relying on the model or the application to
+enforce the boundary.
 
-- an admin control plane for onboarding tenant tunnels and private services
-- isolated per-tenant user Workers deployed into a shared dispatch namespace
-- private backend access through tenant-scoped VPC Service bindings
-- a per-tenant markdown skill file that shows what an LLM or agent would learn about private data sources
+## Why this exists
+
+When an AI agent needs to call a customer's private API, the usual failure
+modes are (a) one over-scoped credential held by the agent, (b) trusting the
+model's prompt to stay in its lane, or (c) a quarter of mTLS and egress
+plumbing for every new tenant. This demo shows a fourth option: put each
+tenant's agent inside its own Worker, wire that Worker's bindings from that
+tenant's records at deploy time, and let the platform enforce the boundary.
+The agent literally has nothing to call that isn't its own tenant.
 
 ## Architecture
 
-```text
-Cloudflare Access
-  -> cf-vibe-admin Worker
-     - React admin UI
-     - Hono API
-     - D1 metadata store
-     - Cloudflare API orchestration
+<p align="center">
+  <img src="docs/architecture.svg" alt="WFP-VPC Demo end-to-end architecture: public client → wfp-vpc-demo-dispatcher Worker → two isolated tenant Workers in the wfp-vpc-demo dispatch namespace → two Cloudflare Tunnels → two tenant origins running FastAPI. The wfp-vpc-demo-admin Worker, backed by D1, orchestrates the whole graph from the side." width="100%" />
+</p>
 
-cf-vibe-dispatcher Worker
-  -> dispatch namespace: cf-vibe-prod
-     -> acme-default user Worker
-     -> worldwide-default user Worker
+Each tenant has its own Worker in the `wfp-vpc-demo` dispatch namespace.
+Each Worker only holds bindings for its own tenant: the VPC services it is
+allowed to reach, plus a tenant-slug identifier. There is no shared binding.
 
-Workers VPC
-  -> tunnel(s) per tenant
-  -> one or more VPC Services per tunnel
-  -> private GCP backends behind cloudflared
-```
+## Isolation properties
+
+Every claim below is enforced by Cloudflare primitives, not by application
+logic or prompt engineering.
+
+1. **Binding-level service isolation.** The `acme-default` Worker has a
+   `vpc_service` binding named `PRODUCTS_API`. It has no binding named
+   `METRICS_API`. An attempted cross-tenant call is not a 403 in the
+   backend — the call never leaves the Worker.
+2. **Distinct tunnels.** Each tenant's Cloudflare Tunnel is a separate
+   `cfd_tunnel`, with its own token, running on its own origin. Compromising
+   one tunnel gives an attacker access to one tenant's traffic only.
+3. **Dispatcher prefix routing.** The public dispatcher splits on
+   `/<tenant>/`. A request for an unknown tenant is rejected before any
+   Worker is loaded. Known "app" suffixes (`uuid`, `intrusion`, `custom`)
+   route to a second-level script per tenant; everything else falls through
+   to the tenant's `-default` forwarder.
+4. **Audit trail.** Every admin action is recorded in D1
+   (`admin_audit_log`) with actor, target, and metadata.
 
 ## Repo layout
 
-- `app/` — admin UI
-- `worker/` — admin API, Access auth, Cloudflare API wrappers, WfP deploy flow
-- `dispatcher/` — dynamic dispatch Worker
-- `user-worker-template/` — illustrative tenant Worker source
-- `migrations/` — D1 schema
-- `terraform/` — Cloudflare-side infrastructure scaffolding
+| Path                                   | Role                                                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `app/`                                 | React Router 7 admin UI (Kumo + Tailwind, TanStack Query)                                |
+| `app/features/landing/`                | Landing page with clickable architecture diagram                                         |
+| `app/features/isolation/`              | Deploy-your-own-Worker page that demonstrates cross-tenant binding lookup failure        |
+| `worker/`                              | Admin Worker: Hono API, Access JWT, Cloudflare API orchestration, WfP deploy flow        |
+| `worker/lib/dashboard-data.ts`         | Auto-seeds tunnels, VPC services, and tenant user Workers on dashboard load              |
+| `worker/lib/cloudflare-api.ts`         | Thin wrappers over the Cloudflare REST API (cfd_tunnel, VPC services, WfP)               |
+| `dispatcher/`                          | `wfp-vpc-demo-dispatcher` Worker with a `dispatch_namespaces` binding                    |
+| `shared/user-worker-templates.ts`      | Source of the four User Worker templates (default forwarder, UUID webpage, intrusion test, custom starter) |
+| `shared/domain.ts`                     | Zod schemas + TS types shared by admin API and UI                                        |
+| `mocks/`                               | FastAPI mock backends, one per origin (`products-api`, `metrics-api`)                    |
+| `docs/architecture.svg`                | Hand-drawn architecture diagram at the top of this README                                |
+| `migrations/`                          | D1 schema                                                                                |
+| `terraform/`                           | Cloudflare-side infra scaffolding                                                        |
 
-## Local development
+## Five-minute tour
 
-1. Install dependencies:
+The dashboard self-provisions on first load. When you open the admin UI:
+
+- Both demo tenants (`acme`, `worldwide`) are seeded in D1.
+- Each tenant's **tunnel** is adopted (or created) from Cloudflare.
+- Each tenant's **VPC service** is created via the Connectivity Directory API.
+- Each tenant's **user Worker** is deployed into the shared dispatch
+  namespace with a `vpc_service` binding for its own service only.
+- The dashboard is color-coded by organization — ACME uses compute blue,
+  Worldwide uses storage magenta.
+
+Then:
+
+1. Pick either tenant from the landing-page diagram (or from the organization
+   entry pills in the sidebar). The whole UI re-themes to that tenant's
+   brand color.
+2. Open **Tunnels** — create a new tunnel, copy the `cloudflared tunnel run
+   --token …` command (or the sandbox variant for `https://sandbox-sdk.site/#terminal`),
+   stand up the origin. Delete inactive ones any time; the primary demo
+   tunnels are protected.
+3. Open **VPC Services** — run the "Sample API" Python one-liner on your
+   origin, click **Use this template** to prefill the create form, pick the
+   tunnel from the dropdown, and hit Create. The primary demo services
+   (`PRODUCTS_API`, `METRICS_API`) are protected from deletion.
+4. Open **User Workers** — see and edit the Worker script before deploying.
+   Four templates ship:
+   - **VPC forwarder (default)** — matches the request path against the
+     tenant's VPC service catalog and forwards via the matching
+     `vpc_service` binding.
+   - **UUID webpage** — renders an HTML page with the static UUID from the
+     `SAMPLE_API` binding. Deployable even before the binding exists — the
+     Worker renders its missing-binding page until you create one.
+   - **Custom Worker** — empty starter, write whatever you want.
+   - Every row is a click-through link to the live Worker on the dispatcher.
+5. Open **Isolation proof** — the editor starts with a Worker whose code
+   calls `env.METRICS_API.fetch()` (for ACME; `env.PRODUCTS_API.fetch()`
+   for Worldwide). Edit it, click **Deploy**, then open the returned URL.
+   The Worker returns structured JSON showing which bindings it actually
+   has in `env` and that the cross-tenant binding is `undefined`.
+
+## Runbook
+
+### Prereqs
+
+- Cloudflare account with Workers for Platforms and Workers VPC enabled.
+- A Cloudflare API token with:
+  - `Workers Scripts: Edit`
+  - `Connectivity Directory: Admin`
+  - `Cloudflare One Networks: Edit` (for creating/deleting Cloudflare Tunnels)
+  - `Access: Apps and Policies: Edit` (only if protecting the admin UI with Access)
+- Two origins reachable by `cloudflared` running the mock FastAPI services
+  (or any other tenant backend you want to plug in). Defaults in the
+  auto-seed code: `ssh.demoflair.com`, `ssh2.demoflair.com`.
+- Node 22+, npm, `wrangler` in your path.
+
+### 1. Admin Worker
 
 ```bash
 npm install
+cp .dev.vars.example .dev.vars   # fill in CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN
+npm run db:migrate:remote        # or db:migrate:local for local dev against the emulator
+npm run deploy                   # deploys wfp-vpc-demo-admin
 ```
 
-2. Copy `.dev.vars.example` to `.dev.vars` and fill in:
-
-- `ACCESS_TEAM_DOMAIN` (optional for local dev)
-- `ACCESS_AUD` (optional for local dev)
-- `CLOUDFLARE_ACCOUNT_ID`
-- `CLOUDFLARE_API_TOKEN`
-
-3. Create or bind a D1 database in `wrangler.jsonc`.
-
-4. Apply migrations:
+### 2. Dispatcher
 
 ```bash
-npm run db:migrate:local
+npm run deploy:dispatcher        # deploys wfp-vpc-demo-dispatcher
 ```
 
-5. Start the admin app:
+### 3. Mock backends (per tenant, per origin)
 
-```bash
-npm run dev
-```
+- ACME on `ssh.demoflair.com`: follow `mocks/products-api/README.md`.
+- Worldwide on `ssh2.demoflair.com`: follow `mocks/metrics-api/README.md`.
 
-## Cloudflare permissions
+Each origin needs the FastAPI service running under systemd on
+`127.0.0.1:8080`. No upstream auth — the `vpc_service` binding itself is the
+isolation boundary.
 
-The admin worker's runtime API token needs the following **account-scoped** permissions:
+### 4. Verify
 
-- `Account` > `Workers Scripts` > `Edit`
-- `Account` > `Cloudflare Tunnel` > `Edit`
-- `Account` > `Connectivity Directory` > `Admin`
+- Open the admin UI and run through the five-minute tour above.
+- From a terminal:
 
-If you use a separate deploy or Terraform credential for custom domains, DNS, routes, or Access applications, grant those permissions to that separate credential instead of broadening the runtime admin token.
+  ```bash
+  # own-tenant route, served by products-api
+  curl -sSI https://<your-dispatcher-url>/acme/products
 
-## Demo workflow
+  # cross-tenant route — 404 inside the Worker, never leaves the platform
+  curl -sS  https://<your-dispatcher-url>/acme/metrics
 
-### 1. Add or select an organization
-
-The app seeds two demo tenants automatically on first load:
-
-- `acme`
-- `worldwide`
-
-### 2. Create a tunnel
-
-In the **Tunnels** page, create a remotely-managed Cloudflare Tunnel. The UI returns the `cloudflared` install command for the tenant VM.
-
-### 3. Create a VPC Service
-
-In the **VPC Services** page, select a tenant tunnel and register a service target by hostname or IP plus port.
-
-Typical demo shapes:
-
-- ACME: `/products`, `/products/:id`, `/health`
-- Worldwide: `/metrics`, `/metrics/summary`, `/health`
-
-### 4. Deploy the tenant worker
-
-In **User Workers**, deploy `<tenant>-default` into the `cf-vibe-prod` dispatch namespace.
-
-Each tenant Worker receives:
-
-- `CF_VIBE_ORG_SLUG`
-- `CF_VIBE_SERVICES_JSON`
-- one `vpc_service` binding per configured private API
-
-### 5. Test through the dispatcher
-
-With the dispatcher deployed, call:
-
-- `/acme/products`
-- `/worldwide/metrics`
-
-Cross-tenant routes fail because the target Worker only has bindings for its own organization.
-
-## Skill endpoint
-
-The admin API renders a tenant-specific markdown skill document at:
-
-```text
-/api/admin/organizations/:organizationId/skill.md
-```
-
-This is intended to show how a platform can pass private data-source discovery to a developer agent or LLM.
-
-## Dispatcher
-
-Deploy the dispatcher separately:
-
-```bash
-npm run deploy:dispatcher
-```
-
-It expects the dispatch namespace name `cf-vibe-prod`.
-
-## Notes
-
-- Local development works without Cloudflare Access. `wrangler.jsonc` defaults `ACCESS_PROTECTION_ENABLED` to `false`, and `vite dev` also uses a dev actor for API requests.
-- For a real deployment, set `ACCESS_PROTECTION_ENABLED=true` and protect the admin hostname with Cloudflare Access.
+  # unknown tenant — 404 at the dispatcher, no Worker loaded
+  curl -sS  https://<your-dispatcher-url>/ghost/anything
+  ```

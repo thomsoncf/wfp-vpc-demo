@@ -45,6 +45,13 @@ export const deployUserWorkerSchema = z.object({
 		.max(64)
 		.regex(/^[a-z0-9-]+$/)
 		.optional(),
+	/**
+	 * Optional override for the Worker source. When provided, the admin Worker
+	 * uploads this exact module source instead of regenerating the default
+	 * forwarder template. Lets the /user-workers page show-and-edit the script
+	 * before deploying so an operator can see how the VPC binding is used.
+	 */
+	scriptContent: z.string().min(1).max(120_000).optional(),
 });
 
 export type RouteDefinition = z.infer<typeof routeDefinitionSchema>;
@@ -128,4 +135,54 @@ export interface DashboardResponse {
 	selectedSnapshot?: OrganizationSnapshot;
 	accessProtectionEnabled: boolean;
 	dispatchNamespace: string;
+	/**
+	 * Public URL of the wfp-vpc-demo-dispatcher Worker. The admin UI uses this
+	 * to show copy-pasteable curl commands that hit deployed templates.
+	 */
+	dispatcherUrl?: string;
+}
+
+/**
+ * Hostnames of the VMs that host the canonical demo tunnels. The admin UI
+ * adopts cloudflared connectors running on these hosts by name on dashboard
+ * load (see DEMO_TUNNEL_SEEDS in worker/lib/dashboard-data.ts). The same
+ * hostnames end up in each tunnel's description, so we can use that to
+ * identify which tunnels must not be deleted from the UI.
+ */
+export const PROTECTED_DEMO_TUNNEL_HOSTS = ['ssh.demoflair.com', 'ssh2.demoflair.com'] as const;
+
+/**
+ * Returns true for the two seeded-from-scratch demo tunnels that live on the
+ * ACME and Worldwide VMs. Deleting these would break the rest of the demo:
+ *
+ *   - ACME products-api on ssh.demoflair.com
+ *   - Worldwide metrics-api on ssh2.demoflair.com
+ *
+ * Both the backend delete endpoint and the UI delete button consult this.
+ */
+export function isProtectedDemoTunnel(tunnel: Pick<TunnelRecord, 'description' | 'name'>): boolean {
+	return PROTECTED_DEMO_TUNNEL_HOSTS.some((host) => tunnel.description.includes(host));
+}
+
+/**
+ * The two canonical demo VPC services that anchor the /app/isolation proof:
+ *
+ *   - ACME's  PRODUCTS_API  (products-api on ssh.demoflair.com)
+ *   - Worldwide's METRICS_API (metrics-api on ssh2.demoflair.com)
+ *
+ * These get auto-seeded on dashboard load, every user Worker for the tenant
+ * holds a binding for them, and the isolation story is built around them.
+ * Block delete in both the backend and the UI so the demo doesn't break.
+ */
+export const PROTECTED_DEMO_VPC_SERVICES: ReadonlyArray<{ organizationId: string; bindingName: string }> = [
+	{ organizationId: 'acme', bindingName: 'PRODUCTS_API' },
+	{ organizationId: 'worldwide', bindingName: 'METRICS_API' },
+];
+
+export function isProtectedDemoVpcService(
+	service: Pick<VpcServiceRecord, 'organizationId' | 'bindingName'>,
+): boolean {
+	return PROTECTED_DEMO_VPC_SERVICES.some(
+		(entry) => entry.organizationId === service.organizationId && entry.bindingName === service.bindingName,
+	);
 }
