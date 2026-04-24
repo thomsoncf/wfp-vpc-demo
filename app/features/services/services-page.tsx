@@ -2,6 +2,8 @@ import { Badge, Button } from '@cloudflare/kumo';
 import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { Link } from 'react-router';
+
 import { VpcServiceDiagram } from '@/components/diagrams/vpc-service-diagram';
 import { CopyButton } from '@/components/ui/copy-button';
 import { FieldWrapper, SelectField, TextField } from '@/components/ui/form-field';
@@ -67,7 +69,7 @@ const SAMPLE_FORM: Omit<ServiceFormState, 'tunnelId'> = {
 };
 
 export function ServicesPage() {
-	const { dashboard, selectedOrganizationId } = useAdminOutletContext();
+	const { dashboard, selectedOrganizationId, withOrganization } = useAdminOutletContext();
 	const snapshot = dashboard?.selectedSnapshot;
 	const organization = dashboard?.organizations.find((org) => org.id === selectedOrganizationId);
 	const brand = getOrgBrand(selectedOrganizationId);
@@ -241,8 +243,8 @@ export function ServicesPage() {
 
 							{isProtectedDemoVpcService(service) ? (
 								<p className="mt-3 text-xs text-kumo-subtle">
-									Primary demo VPC service — anchors the isolation proof and every tenant Worker&rsquo;s bindings
-									catalog. Delete is disabled by the admin Worker so nobody accidentally breaks the rest of the demo.
+									Primary demo VPC service — every tenant Worker&rsquo;s bindings catalog depends on it. Delete is
+									disabled by the admin Worker so nobody accidentally breaks the rest of the demo.
 								</p>
 							) : null}
 						</article>
@@ -504,8 +506,9 @@ for (const service of services) {
 						service can call it.
 					</li>
 					<li>
-						To use it, head to <a className="underline" href="../user-workers">User Workers</a> and deploy a Worker template (for
-						example the UUID webpage template) that includes this binding.
+						To use it, head to{' '}
+						<Link className="underline" to={withOrganization('/app/user-workers')}>User Workers</Link>{' '}
+						and deploy a Worker template (for example the UUID webpage template) that includes this binding.
 					</li>
 				</ul>
 			</Panel>

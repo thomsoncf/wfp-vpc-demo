@@ -1,5 +1,6 @@
 import { Badge, Button } from '@cloudflare/kumo';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 
 import { NextStep } from '@/components/ui/next-step';
 import { Panel } from '@/components/ui/panel';
@@ -32,7 +33,7 @@ const TEMPLATES: TemplateDefinition[] = [
 		key: 'default',
 		title: 'VPC forwarder (default)',
 		tagline:
-			'Matches the request path against this tenant\u2019s VPC services and forwards via the correct vpc_service binding. Powers the nine-row Isolation proof.',
+			'Matches the request path against this tenant\u2019s VPC services and forwards via the correct vpc_service binding. This is what every /<tenant>/<route> call on the dispatcher hits by default.',
 		scriptSuffix: 'default',
 		script: () => buildUserWorkerScript(),
 		requires: (services) =>
@@ -67,7 +68,7 @@ const TEMPLATES: TemplateDefinition[] = [
 ];
 
 export function UserWorkersPage() {
-	const { dashboard, selectedOrganizationId } = useAdminOutletContext();
+	const { dashboard, selectedOrganizationId, withOrganization } = useAdminOutletContext();
 	const snapshot = dashboard?.selectedSnapshot;
 	const organization = dashboard?.organizations.find((org) => org.id === selectedOrganizationId);
 	const brand = getOrgBrand(selectedOrganizationId);
@@ -230,25 +231,30 @@ export function UserWorkersPage() {
 			<Panel title="How isolation is enforced">
 				<ul className="space-y-2 text-sm text-kumo-subtle">
 					<li>
-						The default Worker iterates {String(snapshot?.services.length ?? 0)} route-entry/binding pairs on each request. A
-						cross-tenant path matches no route and returns 404 without ever touching a binding.
+						The default Worker iterates {renderPairCount(snapshot?.services.length ?? 0)} on each request. A cross-tenant
+						path matches no route and returns 404 without ever touching a binding.
 					</li>
 					<li>
-						A call to the other tenant&rsquo;s binding name (e.g. from a prompt injection attempt) fails with
-						{' '}
-						<code className="font-mono">Binding is not available</code> because the binding is not in env.
+						A call to the other tenant&rsquo;s binding name (e.g. from a prompt injection attempt) resolves to
+						{' '}<code className="font-mono">undefined</code> because the binding is not in <code className="font-mono">env</code>.
+						The Worker returns <code className="font-mono">Binding is not available</code> without making a network call.
 					</li>
 					<li>
-						Open the <a className="underline" href="../isolation"><strong>Isolation proof</strong></a> page to see nine live HTTP
-						checks confirm both of the above.
+						Open the{' '}
+						<Link className="underline" to={withOrganization('/app/isolation')}>
+							<strong>Isolation</strong>
+						</Link>{' '}
+						page to deploy a Worker that hardcodes <code className="font-mono">env.&lt;cross-tenant binding&gt;.fetch()</code>,
+						then click the returned URL to see the runtime response: <code className="font-mono">availableVpcBindings</code>{' '}
+						will list only this tenant&rsquo;s bindings and the attempted binding will be missing.
 					</li>
 				</ul>
 			</Panel>
 
 			<NextStep
 				to="/app/isolation"
-				label="Isolation proof"
-				hint="With a Worker deployed, run the isolation proof to watch cross-tenant calls fail at the binding layer."
+				label="Isolation"
+				hint="Now deploy your own Worker that tries a cross-tenant binding and watch Cloudflare refuse to inject it."
 			/>
 		</div>
 	);
@@ -370,6 +376,13 @@ interface BindingRowProps {
 	value: string;
 	brandColor?: string;
 	brandTint?: string;
+}
+
+function renderPairCount(count: number): string {
+	if (count === 1) {
+		return '1 route-entry/binding pair';
+	}
+	return `${String(count)} route-entry/binding pairs`;
 }
 
 /**
