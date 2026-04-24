@@ -262,6 +262,58 @@ export function ServicesPage() {
 			</Panel>
 
 			<Panel
+				title={`${organization?.name ?? 'Your'} Worker only sees ${organization?.name ?? 'your'}\u2019s bindings`}
+				description={
+					'When the admin deploys a tenant Worker, it ships a bindings array computed from this tenant\u2019s records ' +
+					'alone. Only the services ' + (organization?.name ?? 'this tenant') + ' owns become `vpc_service` bindings in ' +
+					'env; every other tenant\u2019s services are physically absent.'
+				}
+			>
+				<div className="space-y-4">
+					<div>
+						<p className="mb-2 text-xs font-semibold tracking-wide text-kumo-subtle uppercase">
+							1. Deploy time (admin Worker \u2192 Cloudflare)
+						</p>
+						<pre className="overflow-x-auto rounded-lg border border-kumo-fill bg-kumo-base p-3 text-xs leading-5"><code>{`// worker/lib/dashboard-data.ts
+const services = await listOrganizationServices(db, '${selectedOrganizationId ?? 'tenant'}');
+// \u2191 WHERE organization_id = ? \u2014 only this tenant's rows
+
+const bindings = [
+  { type: 'plain_text', name: 'WFP_DEMO_ORG_SLUG',      text: '${selectedOrganizationId ?? 'tenant'}' },
+  { type: 'plain_text', name: 'WFP_DEMO_SERVICES_JSON', text: buildServiceCatalog(services) },
+  ...services.map((service) => ({
+    type: 'vpc_service',
+    name: service.bindingName,           // e.g. '${snapshot?.services[0]?.bindingName ?? 'PRODUCTS_API'}'
+    service_id: service.cfVpcServiceId,  // per-tenant Cloudflare VPC service ID
+  })),
+];`}</code></pre>
+					</div>
+
+					<div>
+						<p className="mb-2 text-xs font-semibold tracking-wide text-kumo-subtle uppercase">
+							2. Runtime (inside your Worker)
+						</p>
+						<pre className="overflow-x-auto rounded-lg border border-kumo-fill bg-kumo-base p-3 text-xs leading-5"><code>{`// shared/user-worker-templates.ts \u2014 default forwarder
+const services = JSON.parse(env.WFP_DEMO_SERVICES_JSON);
+for (const service of services) {
+  const binding = env[service.bindingName];
+  // binding is undefined for any service this tenant doesn't own.
+  // Hardcoding env.METRICS_API from inside an ACME deploy still
+  // resolves to undefined \u2014 the platform never attached it.
+  return binding.fetch(request);
+}`}</code></pre>
+					</div>
+
+					<p className="text-sm text-kumo-subtle">
+						The <code className="font-mono">WFP_DEMO_SERVICES_JSON</code> catalog is the Worker&rsquo;s &ldquo;discovery
+						API&rdquo;: parse it, iterate, call <code className="font-mono">env[bindingName]</code>. The custom and
+						intrusion-test templates use the same pattern via{' '}
+						<code className="font-mono">Object.keys(env).filter((n) =&gt; env[n]?.fetch)</code>.
+					</p>
+				</div>
+			</Panel>
+
+			<Panel
 				title="Sample API"
 				description={
 					'A one-liner Python API that returns a static UUID. Combined with the tunnel you already created and a VPC ' +

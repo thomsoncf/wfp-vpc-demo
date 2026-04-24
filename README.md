@@ -33,13 +33,29 @@ allowed to reach, plus a tenant-slug identifier. There is no shared binding.
 Every claim below is enforced by Cloudflare primitives, not by application
 logic or prompt engineering.
 
-1. **Binding-level service isolation.** The `acme-default` Worker has a
-   `vpc_service` binding named `PRODUCTS_API`. It has no binding named
-   `METRICS_API`. An attempted cross-tenant call is not a 403 in the
-   backend — the call never leaves the Worker.
+1. **Binding-level service isolation — in two layers.**
+   - **Catalog layer.** Each tenant Worker receives a
+     `WFP_DEMO_SERVICES_JSON` `plain_text` binding built from
+     `listOrganizationServices(db, organizationId)` — the SQL filters by
+     `organization_id`, so the JSON catalog contains only this tenant's VPC
+     services. ACME's catalog lists `PRODUCTS_API`; Worldwide's lists
+     `METRICS_API`.
+   - **Binding layer.** For every entry in that catalog, the admin Worker
+     also attaches a matching `vpc_service` binding
+     (`{ type: 'vpc_service', name: service.bindingName, service_id: … }`).
+     The ACME Worker has `env.PRODUCTS_API` and nothing else; Worldwide's has
+     `env.METRICS_API` and nothing else.
+
+   Even if a tenant Worker is edited to reference `env.METRICS_API` from
+   inside ACME's deploy, Cloudflare never attached that binding, so it is
+   `undefined` at runtime — the cross-tenant call stops inside the Worker
+   before any network hop. This is exactly what the **Isolation** page's
+   intrusion test surfaces in `availableVpcBindings`.
 2. **Distinct tunnels.** Each tenant's Cloudflare Tunnel is a separate
    `cfd_tunnel`, with its own token, running on its own origin. Compromising
-   one tunnel gives an attacker access to one tenant's traffic only.
+   one tunnel gives an attacker access to one tenant's traffic only. The
+   dashboard scopes tunnel lookups by `organization_id` too, so a tenant
+   never sees another tenant's tunnel rows.
 3. **Dispatcher prefix routing.** The public dispatcher splits on
    `/<tenant>/`. A request for an unknown tenant is rejected before any
    Worker is loaded. Known "app" suffixes (`uuid`, `intrusion`, `custom`)
@@ -47,6 +63,59 @@ logic or prompt engineering.
    to the tenant's `-default` forwarder.
 4. **Audit trail.** Every admin action is recorded in D1
    (`admin_audit_log`) with actor, target, and metadata.
+
+## Tenant Worker binding contract
+
+Every tenant Worker the admin deploys — whether the default forwarder, the
+UUID webpage, the intrusion test, or a custom script — receives the same
+three binding shapes, all computed per tenant:
+
+| Binding name                        | Type          | Source                                | Shape in `env`                                             |
+| ----------------------------------- | ------------- | ------------------------------------- | ---------------------------------------------------------- |
+| `WFP_DEMO_ORG_SLUG`                 | `plain_text`  | `organization.id`                     | `string`, e.g. `"acme"`                                    |
+| `WFP_DEMO_SERVICES_JSON`            | `plain_text`  | `buildServiceCatalog(services)`       | JSON string of `[{ bindingName, name, routes }]`            |
+| `<SERVICE.bindingName>` (e.g. `PRODUCTS_API`) | `vpc_service` | per-tenant `cfVpcServiceId`           | object with a `.fetch()` method                            |
+
+The `services` array is the result of
+`listOrganizationServices(db, organizationId)`, so it contains *only*
+this tenant's VPC services. The admin Worker then ships the bindings array
+to Cloudflare's "upload script to dispatch namespace" endpoint:
+
+```ts
+// worker/lib/dashboard-data.ts
+const bindings = [
+  { type: 'plain_text', name: 'WFP_DEMO_ORG_SLUG',      text: organization.id },
+  { type: 'plain_text', name: 'WFP_DEMO_SERVICES_JSON', text: buildServiceCatalog(services) },
+  ...services.map((service) => ({
+    type: 'vpc_service',
+    name: service.bindingName,           // e.g. 'PRODUCTS_API'
+    service_id: service.cfVpcServiceId,  // Cloudflare-side VPC service ID
+  })),
+];
+```
+
+At runtime the Worker uses the catalog to discover what it can reach, and
+looks each binding up by name:
+
+```js
+// shared/user-worker-templates.ts — default forwarder
+const services = JSON.parse(env.WFP_DEMO_SERVICES_JSON);
+for (const service of services) {
+  for (const route of service.routes) {
+    if (route.method === request.method && matchesRoute(url.pathname, route.path)) {
+      const binding = env[service.bindingName];
+      // `binding` is `undefined` for any service this tenant doesn't own.
+      // Even hardcoding `env.METRICS_API` inside ACME's Worker resolves to undefined.
+      return binding.fetch(new Request('http://internal.service' + url.pathname, request));
+    }
+  }
+}
+```
+
+The intrusion-test and custom-starter templates discover bindings the same
+way using `Object.keys(env).filter((name) => env[name]?.fetch)` — the exact
+filter the **Isolation** page uses to print `availableVpcBindings` for the
+operator.
 
 ## Repo layout
 

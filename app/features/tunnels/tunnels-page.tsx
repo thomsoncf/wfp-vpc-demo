@@ -149,6 +149,42 @@ export function TunnelsPage() {
 			</Panel>
 
 			<Panel
+				title={`Only ${organization?.name ?? 'your'}\u2019s tunnels show up here`}
+				description={
+					'The dashboard scopes every tunnel query to the selected organization. Cross-tenant rows are not returned ' +
+					'from D1 and cross-tenant tunnel IDs never land in ' + (organization?.name ?? 'your') + '\u2019s Worker bindings. ' +
+					'The create flow also prefixes tunnel names with the tenant slug so attribution stays obvious in the Cloudflare ' +
+					'Zero Trust UI.'
+				}
+			>
+				<div className="space-y-4">
+					<div>
+						<p className="mb-2 text-xs font-semibold tracking-wide text-kumo-subtle uppercase">
+							Listing tunnels for this tenant
+						</p>
+						<pre className="overflow-x-auto rounded-lg border border-kumo-fill bg-kumo-base p-3 text-xs leading-5"><code>{`// worker/db/client.ts :: listOrganizationTunnels
+SELECT id, organization_id, name, description, cf_tunnel_id, created_at
+FROM   tunnel
+WHERE  organization_id = '${selectedOrganizationId ?? 'tenant'}'
+ORDER  BY created_at DESC;`}</code></pre>
+					</div>
+
+					<div>
+						<p className="mb-2 text-xs font-semibold tracking-wide text-kumo-subtle uppercase">
+							Creating a tunnel (the admin Worker prefixes the name)
+						</p>
+						<pre className="overflow-x-auto rounded-lg border border-kumo-fill bg-kumo-base p-3 text-xs leading-5"><code>{`// worker/routes/index.ts
+const tunnel = await createTunnel(env, \`\${organization.id}-\${input.name}\`);
+// POST https://api.cloudflare.com/client/v4/accounts/:id/cfd_tunnel
+//   body: { "name": "${selectedOrganizationId ?? 'tenant'}-<your-name>", "config_src": "cloudflare" }
+//
+// \u2192 guarantees Cloudflare-side attribution and keeps tenant names
+//   from colliding across the account.`}</code></pre>
+					</div>
+				</div>
+			</Panel>
+
+			<Panel
 				title="Create a new tunnel"
 				description={
 					'Creates a cfd_tunnel on Cloudflare using this environment\u2019s Cloudflare API token and records it against ' +
