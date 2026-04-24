@@ -13,10 +13,10 @@ import { useCreateVpcService, useDeleteVpcService } from '@/lib/use-admin-api';
 import { isProtectedDemoVpcService } from '@shared/domain';
 
 const SAMPLE_API_PY = `python3 -c '
-import http.server, json, os, uuid
+import http.server, json, uuid
 
 # Generate the static UUID once at startup; every GET returns the same value.
-ID = os.environ.get("WFP_DEMO_UUID") or str(uuid.uuid4())
+ID = str(uuid.uuid4())
 
 print("Serving static UUID", ID, "on http://127.0.0.1:8787")
 
