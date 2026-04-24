@@ -272,7 +272,7 @@ export function ServicesPage() {
 				<div className="space-y-4">
 					<div>
 						<p className="mb-2 text-xs font-semibold tracking-wide text-kumo-subtle uppercase">
-							1. Deploy time (admin Worker \u2192 Cloudflare)
+							1. Deploy time (admin Worker &rarr; Cloudflare)
 						</p>
 						<pre className="overflow-x-auto rounded-lg border border-kumo-fill bg-kumo-base p-3 text-xs leading-5"><code>{`// worker/lib/dashboard-data.ts
 const services = await listOrganizationServices(db, '${selectedOrganizationId ?? 'tenant'}');
